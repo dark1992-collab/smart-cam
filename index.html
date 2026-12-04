@@ -37,13 +37,13 @@
       height: 96px;
       padding: 0 22px;
       border-radius: 48px;
-      background: rgba(0, 0, 0, 0.75);
+      background: rgba(0, 0, 0, 0.78);
       border: 4px solid #00ff66;
       display: flex;
       align-items: center;
       justify-content: center;
       text-align: center;
-      line-height: 1.05;
+      line-height: 1.08;
       font-size: 54px;
       font-weight: 900;
       color: #00ff66;
@@ -57,13 +57,18 @@
       height: auto;
       min-height: 76px;
       padding: 12px 20px;
-      font-size: 24px;
-      max-width: 84vw;
+      font-size: 21px;
+      max-width: 86vw;
     }
     #answer-badge.unclear {
       border-color: #ff9900;
       color: #ffaa22;
       box-shadow: 0 0 18px rgba(255, 153, 0, 0.4);
+    }
+    #answer-badge.limit {
+      border-color: #ff3b30;
+      color: #ff5e57;
+      box-shadow: 0 0 20px rgba(255, 59, 48, 0.5);
     }
     #answer-badge.scanning {
       border-color: #ffcc00;
@@ -78,43 +83,58 @@
       box-shadow: 0 0 28px rgba(0, 255, 102, 0.9);
     }
 
-    /* Кнопка снизу слева */
-    #scan-btn {
+    /* Блок кнопок снизу слева */
+    .controls {
       position: absolute;
-      left: calc(20px + env(safe-area-inset-left));
+      left: calc(16px + env(safe-area-inset-left));
       bottom: calc(36px + env(safe-area-inset-bottom));
-      background: #00ff66;
-      color: #000;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      max-width: 92vw;
+    }
+
+    .action-btn {
       border: none;
-      padding: 15px 28px;
-      font-size: 17px;
+      padding: 14px 22px;
+      font-size: 16px;
       font-weight: 800;
       border-radius: 999px;
       box-shadow: 0 6px 24px rgba(0, 0, 0, 0.65);
       cursor: pointer;
       user-select: none;
-      transition: transform 0.12s ease, opacity 0.15s ease;
+      transition: transform 0.12s ease, opacity 0.15s ease, background 0.15s ease;
     }
-    #scan-btn:active {
+    .action-btn:active:not(:disabled) {
       transform: scale(0.96);
     }
-    #scan-btn:disabled {
-      opacity: 0.6;
+    .action-btn:disabled {
+      opacity: 0.35;
       cursor: not-allowed;
     }
 
-    /* Строка статуса снизу справа */
+    #scan-btn {
+      background: #00ff66;
+      color: #000;
+    }
+
+    #search-btn {
+      background: #38bdf8;
+      color: #000;
+    }
+
+    /* Строка статуса над кнопками слева */
     #status {
       position: absolute;
-      right: calc(16px + env(safe-area-inset-right));
-      bottom: calc(44px + env(safe-area-inset-bottom));
-      background: rgba(0, 0, 0, 0.6);
+      left: calc(16px + env(safe-area-inset-left));
+      bottom: calc(96px + env(safe-area-inset-bottom));
+      background: rgba(0, 0, 0, 0.7);
       padding: 6px 12px;
       border-radius: 16px;
       font-size: 12px;
-      color: #ddd;
+      color: #eee;
       pointer-events: none;
-      max-width: 48vw;
+      max-width: 90vw;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -134,7 +154,7 @@
       #answer-badge.long-text {
         height: auto;
         min-height: 68px;
-        font-size: 20px;
+        font-size: 18px;
         max-width: 45vw;
       }
       #answer-badge.scanning {
@@ -143,15 +163,16 @@
       #answer-badge.updated {
         transform: translateX(0) scale(1.14);
       }
-      #scan-btn {
-        left: calc(24px + env(safe-area-inset-left));
-        bottom: calc(22px + env(safe-area-inset-bottom));
-        padding: 14px 26px;
+      .controls {
+        left: calc(20px + env(safe-area-inset-left));
+        bottom: calc(20px + env(safe-area-inset-bottom));
+        max-width: 65vw;
       }
       #status {
+        left: auto;
         right: calc(24px + env(safe-area-inset-right));
         bottom: calc(24px + env(safe-area-inset-bottom));
-        max-width: 45vw;
+        max-width: 44vw;
       }
     }
   </style>
@@ -161,8 +182,12 @@
   <div class="camera-box">
     <video id="video" autoplay playsinline></video>
     <div id="answer-badge" title="Двойное нажатие — сменить ключ">?</div>
-    <button id="scan-btn">Дай ответ</button>
+
     <div id="status">Запуск камеры...</div>
+    <div class="controls">
+      <button id="scan-btn" class="action-btn">Дай ответ</button>
+      <button id="search-btn" class="action-btn" disabled>Поиск в интернете</button>
+    </div>
   </div>
 
   <canvas id="canvas" style="display:none;"></canvas>
@@ -176,6 +201,7 @@
     const canvas = document.getElementById('canvas');
     const badge = document.getElementById('answer-badge');
     const btn = document.getElementById('scan-btn');
+    const searchBtn = document.getElementById('search-btn');
     const statusEl = document.getElementById('status');
 
     let apiKey = localStorage.getItem('gemini_api_key');
@@ -191,10 +217,12 @@
       if (nextKey !== null) {
         apiKey = nextKey.trim();
         localStorage.setItem('gemini_api_key', apiKey);
+        statusEl.textContent = 'Ключ обновлён';
       }
     });
 
     let isBusy = false;
+    let lastCapturedImage = null;
 
     navigator.mediaDevices.getUserMedia({
       video: {
@@ -219,15 +247,18 @@
       statusEl.textContent = 'Ошибка камеры: ' + err.message;
     });
 
-    function setBadgeResult(text, isUnclear = false) {
-      badge.classList.remove('scanning', 'updated', 'unclear', 'long-text');
+    // mode: 'ok' | 'unclear' | 'limit'
+    function setBadgeResult(text, mode = 'ok') {
+      badge.classList.remove('scanning', 'updated', 'unclear', 'limit', 'long-text');
       badge.textContent = text;
 
       if (text.length > 2) {
         badge.classList.add('long-text');
       }
-      if (isUnclear) {
+      if (mode === 'unclear') {
         badge.classList.add('unclear');
+      } else if (mode === 'limit') {
+        badge.classList.add('limit');
       } else {
         badge.classList.add('updated');
         setTimeout(() => {
@@ -236,7 +267,30 @@
       }
     }
 
-    btn.addEventListener('click', async () => {
+    function captureFrameBase64() {
+      const maxSide = 1600;
+      const scale = Math.min(1, maxSide / Math.max(video.videoWidth, video.videoHeight));
+      canvas.width = Math.round(video.videoWidth * scale);
+      canvas.height = Math.round(video.videoHeight * scale);
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      return canvas.toDataURL('image/jpeg', 0.85).split(',')[1];
+    }
+
+    function isQuotaError(httpStatus, errorObj) {
+      if (httpStatus === 429) return true;
+      const msg = (errorObj?.message || '').toLowerCase();
+      const status = (errorObj?.status || '').toLowerCase();
+      return (
+        msg.includes('quota') ||
+        msg.includes('rate limit') ||
+        msg.includes('resource has been exhausted') ||
+        msg.includes('too many requests') ||
+        status.includes('resource_exhausted')
+      );
+    }
+
+    async function askGemini(useSearch) {
       if (isBusy) return;
       if (!apiKey) {
         apiKey = prompt('Вставь свой Gemini API Key:');
@@ -244,61 +298,92 @@
         apiKey = apiKey.trim();
         localStorage.setItem('gemini_api_key', apiKey);
       }
-      if (video.readyState < 2) return;
+
+      let base64Image = lastCapturedImage;
+      if (!useSearch) {
+        if (video.readyState < 2) return;
+        base64Image = captureFrameBase64();
+        lastCapturedImage = base64Image;
+      } else if (!base64Image) {
+        return;
+      }
 
       isBusy = true;
       btn.disabled = true;
+      searchBtn.disabled = true;
 
-      badge.classList.remove('unclear', 'long-text', 'updated');
+      badge.classList.remove('unclear', 'limit', 'long-text', 'updated');
       badge.textContent = '···';
       badge.classList.add('scanning');
-      statusEl.textContent = 'Ищу и читаю...';
+      statusEl.textContent = useSearch ? 'Ищу в интернете...' : 'Читаю кадр...';
+
+      const promptText = useSearch
+        ? [
+            'Найди точный ответ на тестовый вопрос с картинки, используя поиск в интернете.',
+            'Выведи ТОЛЬКО символ правильного варианта (например: А, Б, В, Г или A, B, C, D или 1, 2, 3, 4), без скобок, точек и слов.',
+            'Если текст совсем не читается — напиши: НЕ ВИЖУ'
+          ].join('\n')
+        : [
+            'Определи правильный вариант ответа на тестовый вопрос с картинки.',
+            '1. Если текст размыт, обрезан или не виден — напиши строго: НЕ ВИЖУ',
+            '2. Если вопрос требует точного знания конкретного документа, приказа, даты или факта, в котором ты не уверен на 100% без поиска в интернете — НЕ УГАДЫВАЙ, напиши строго: НУЖЕН ПОИСК',
+            '3. Если ты полностью уверен в ответе — выведи ТОЛЬКО символ правильного варианта (например: А, Б, В, Г или A, B, C, D или 1, 2, 3, 4), без скобок, точек и слов.'
+          ].join('\n');
+
+      const requestBody = {
+        generationConfig: {
+          temperature: 0
+        },
+        contents: [{
+          parts: [
+            { text: promptText },
+            {
+              inline_data: {
+                mime_type: 'image/jpeg',
+                data: base64Image
+              }
+            }
+          ]
+        }]
+      };
+
+      if (useSearch) {
+        requestBody.tools = [{ google_search: {} }];
+      }
 
       try {
-        const maxSide = 1600;
-        const scale = Math.min(1, maxSide / Math.max(video.videoWidth, video.videoHeight));
-        canvas.width = Math.round(video.videoWidth * scale);
-        canvas.height = Math.round(video.videoHeight * scale);
-        const ctx = canvas.getContext('2d');
-        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-
-        const base64Image = canvas.toDataURL('image/jpeg', 0.85).split(',')[1];
-
         const response = await fetch(
           `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${apiKey}`,
           {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              generationConfig: {
-                temperature: 0
-              },
-              tools: [
-                { google_search: {} }
-              ],
-              contents: [{
-                parts: [
-                  {
-                    text: 'Найди правильный вариант ответа на вопрос с картинки, при необходимости используя поиск в интернете. Верни ТОЛЬКО обозначение правильного варианта (например: А, Б, В, Г или 1, 2, 3, 4), без слов, скобок и точек. Если текст совсем не читается — напиши НЕ ВИЖУ.'
-                  },
-                  {
-                    inline_data: {
-                      mime_type: 'image/jpeg',
-                      data: base64Image
-                    }
-                  }
-                ]
-              }]
-            })
+            body: JSON.stringify(requestBody)
           }
         );
 
         const data = await response.json();
-        if (data.error) {
-          setBadgeResult('ОШИБКА ЧТЕНИЯ', true);
-          statusEl.textContent = 'Ошибка: ' + data.error.message;
-          if (data.error.message.includes('API key')) {
+        if (!response.ok || data.error) {
+          if (isQuotaError(response.status, data.error)) {
+            if (useSearch) {
+              setBadgeResult('ЛИМИТ ПОИСКА', 'limit');
+              statusEl.textContent = 'Лимит поиска исчерпан — жди сброса или смени ключ';
+              searchBtn.disabled = true;
+            } else {
+              setBadgeResult('ЛИМИТ ЗАПРОСОВ', 'limit');
+              statusEl.textContent = 'Лимит запросов исчерпан — подожди или смени ключ (2× тап)';
+              searchBtn.disabled = true;
+            }
+          } else if ((data.error?.message || '').includes('API key')) {
+            setBadgeResult('НЕВЕРНЫЙ КЛЮЧ', 'limit');
+            statusEl.textContent = 'Проверь API-ключ (двойной тап по бейджу)';
             localStorage.removeItem('gemini_api_key');
+            apiKey = '';
+          } else {
+            setBadgeResult('ОШИБКА ЧТЕНИЯ', 'unclear');
+            statusEl.textContent = 'Ошибка: ' + (data.error?.message || response.status);
+            if (!useSearch) {
+              searchBtn.disabled = false;
+            }
           }
         } else {
           const raw = (data.candidates?.[0]?.content?.parts?.[0]?.text || '')
@@ -307,24 +392,37 @@
           const normalized = raw.toUpperCase();
 
           if (!raw || normalized.includes('НЕ ВИЖУ') || raw === '?') {
-            setBadgeResult('НЕ ВИЖУ', true);
+            setBadgeResult('НЕ ВИЖУ', 'unclear');
             statusEl.textContent = 'Текст нечёткий — подведи ближе';
+            searchBtn.disabled = true;
+          } else if (normalized.includes('НУЖЕН ПОИСК')) {
+            setBadgeResult('НУЖЕН ПОИСК', 'unclear');
+            statusEl.textContent = 'Нажми «Поиск в интернете»';
+            searchBtn.disabled = false;
           } else if (normalized.length <= 3) {
-            setBadgeResult(raw, false);
-            statusEl.textContent = 'Обновлено (с поиском)';
+            setBadgeResult(raw, 'ok');
+            statusEl.textContent = useSearch ? 'Найдено в интернете' : 'Готово';
+            searchBtn.disabled = true;
           } else {
-            setBadgeResult('ОШИБКА ЧТЕНИЯ', true);
-            statusEl.textContent = 'Неоднозначный ответ модели';
+            setBadgeResult('НУЖЕН ПОИСК', 'unclear');
+            statusEl.textContent = 'Неоднозначно — попробуй поиск';
+            searchBtn.disabled = false;
           }
         }
       } catch (e) {
-        setBadgeResult('ОШИБКА ЧТЕНИЯ', true);
-        statusEl.textContent = 'Ошибка сети';
+        setBadgeResult('ОШИБКА СЕТИ', 'unclear');
+        statusEl.textContent = 'Нет связи с сервером';
+        if (!useSearch) {
+          searchBtn.disabled = false;
+        }
       } finally {
         isBusy = false;
         btn.disabled = false;
       }
-    });
+    }
+
+    btn.addEventListener('click', () => askGemini(false));
+    searchBtn.addEventListener('click', () => askGemini(true));
   </script>
 
 </body>

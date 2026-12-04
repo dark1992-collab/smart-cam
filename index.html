@@ -46,15 +46,18 @@
       text-shadow: 0 2px 10px rgba(0, 0, 0, 0.8);
       cursor: pointer;
       user-select: none;
-      transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+      transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease, color 0.18s ease;
     }
     #answer-badge.scanning {
       border-color: #ffcc00;
+      color: #ffcc00;
+      font-size: 38px;
       box-shadow: 0 0 18px rgba(255, 204, 0, 0.45);
     }
     #answer-badge.updated {
       transform: translateX(-50%) scale(1.16);
       border-color: #00ff66;
+      color: #00ff66;
       box-shadow: 0 0 28px rgba(0, 255, 102, 0.9);
     }
 
@@ -83,7 +86,7 @@
       cursor: not-allowed;
     }
 
-    /* Строка статуса снизу справа (чтобы не мешала кнопке слева) */
+    /* Строка статуса снизу справа */
     #status {
       position: absolute;
       right: calc(16px + env(safe-area-inset-right));
@@ -111,6 +114,9 @@
         height: 84px;
         font-size: 48px;
       }
+      #answer-badge.scanning {
+        font-size: 34px;
+      }
       #answer-badge.updated {
         transform: translateX(0) scale(1.16);
       }
@@ -132,7 +138,7 @@
   <div class="camera-box">
     <video id="video" autoplay playsinline></video>
     <div id="answer-badge" title="Двойное нажатие — сменить ключ">?</div>
-    <button id="scan-btn">Определить</button>
+    <button id="scan-btn">Дай ответ</button>
     <div id="status">Запуск камеры...</div>
   </div>
 
@@ -195,6 +201,9 @@
 
       isBusy = true;
       btn.disabled = true;
+
+      // Скрываем старый ответ до прихода нового
+      badge.textContent = '···';
       badge.classList.add('scanning');
       statusEl.textContent = 'Читаю...';
 
@@ -233,25 +242,5 @@
         const data = await response.json();
         if (data.error) {
           badge.classList.remove('scanning');
-          statusEl.textContent = 'Ошибка: ' + data.error.message;
-          if (data.error.message.includes('API key')) {
-            localStorage.removeItem('gemini_api_key');
-          }
-        } else {
-          const answer = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || '?';
-          badge.textContent = answer.slice(0, 3);
-          flashUpdated();
-          statusEl.textContent = 'Обновлено';
-        }
-      } catch (e) {
-        badge.classList.remove('scanning');
-        statusEl.textContent = 'Ошибка сети';
-      } finally {
-        isBusy = false;
-        btn.disabled = false;
-      }
-    });
-  </script>
-
-</body>
-</html>
+          badge.textContent = '?';
+          statusEl.textContent = 'Ошибка:

@@ -1,0 +1,10 @@
+{
+  "name": "Умная камера",
+  "short_name": "Умная камера",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "any",
+  "background_color": "#000000",
+  "theme_color": "#000000"
+}
